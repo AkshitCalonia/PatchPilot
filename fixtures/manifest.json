@@ -1,0 +1,122 @@
+[
+    {
+        "id":  "csv_labels",
+        "category":  "parsing",
+        "report":  "Trim whitespace around comma-delimited labels while retaining empty fields.",
+        "hidden_sha256":  "cefc8afa5595eeb5c0599260a174b5e3980ce67edc15d184b52e49f6e2855fb8"
+    },
+    {
+        "id":  "flag_value",
+        "category":  "parsing",
+        "report":  "Interpret the word true case-insensitively and ignore surrounding whitespace.",
+        "hidden_sha256":  "f4cf409ec87aed18fce3e52aac7a67f3f7e58295bf1b480669f2843012d816c7"
+    },
+    {
+        "id":  "split_key",
+        "category":  "parsing",
+        "report":  "Split a key-value entry at its first equals sign and keep the rest in the value.",
+        "hidden_sha256":  "71cefe20bd789c858a0241b599b557c8c87a7fdeb9994fa4fc931fa83ace4e11"
+    },
+    {
+        "id":  "first_number",
+        "category":  "parsing",
+        "report":  "Return the integer before the first colon, preserving its sign.",
+        "hidden_sha256":  "a0124a5fbe924f359891f0717b72f6f3998e018ffdf9385fb6464acb8a2819ee"
+    },
+    {
+        "id":  "clamp_floor",
+        "category":  "boundary",
+        "report":  "Clamp a score to the inclusive interval from zero through one hundred.",
+        "hidden_sha256":  "948f51292fa8c8ae59f379ce7f8e867242700307ed10538312bc3693da716ca8"
+    },
+    {
+        "id":  "range_endpoint",
+        "category":  "boundary",
+        "report":  "Build consecutive integer labels including both endpoints.",
+        "hidden_sha256":  "934137b726e37d70e6a40831df55de35f00ef2bbc2ee493ba5ccb50cd7230714"
+    },
+    {
+        "id":  "quota_equal",
+        "category":  "boundary",
+        "report":  "Allow requests whose size is at most the quota, including exact equality.",
+        "hidden_sha256":  "571f46babedfe9c505c6b5cae05492c71ccbeb1ddeb2ca6c2ede374e327a634b"
+    },
+    {
+        "id":  "median_pair",
+        "category":  "boundary",
+        "report":  "For a sorted sample of even length, average the two middle numbers.",
+        "hidden_sha256":  "79646709a74621ff35c5bc8d4e4efc30cd45b482d32ca9f17ac952f26346b45e"
+    },
+    {
+        "id":  "page_start",
+        "category":  "pagination",
+        "report":  "One-based pagination must return the correct slice. Page one starts at index zero.",
+        "hidden_sha256":  "8eab907b7358f34690083a21d726768929260bf764099799201c30d47ac8bf39"
+    },
+    {
+        "id":  "page_count",
+        "category":  "pagination",
+        "report":  "Count a partially filled page in the total page count.",
+        "hidden_sha256":  "50086b2078152b4a5df0fc58d6d29a7f5cca8b0b3b8324481c64eb2883070cfb"
+    },
+    {
+        "id":  "next_cursor",
+        "category":  "pagination",
+        "report":  "Return the end offset as the next cursor only while unread records remain.",
+        "hidden_sha256":  "dcfb949e3d871d599c27a87cad5c2640982a1b99dcea6eb07f103438c1566110"
+    },
+    {
+        "id":  "cursor_window",
+        "category":  "pagination",
+        "report":  "Return at most the requested number of elements starting at the cursor.",
+        "hidden_sha256":  "07f5156a4f68f5c7c7f957d9c45d537abd3d67c492dac2e52d2867cd63eaacc7"
+    },
+    {
+        "id":  "counter_reset",
+        "category":  "state",
+        "report":  "Reset the counter to zero when a reset command occurs.",
+        "hidden_sha256":  "f17a63adf94a1ee11592e567cb38fb959b5da75f5f3f21d10d2673447b94e904"
+    },
+    {
+        "id":  "ledger_void",
+        "category":  "state",
+        "report":  "Voiding an unknown ledger item is a no-op and must preserve the remaining entries.",
+        "hidden_sha256":  "c657db4d09a5c4f5bd74714c91fa217bc12a3c0b14d9b1027b1c1c4ba8adae4b"
+    },
+    {
+        "id":  "queue_order",
+        "category":  "state",
+        "report":  "Take the oldest item from a queue, returning the remaining items and preserving the input.",
+        "hidden_sha256":  "b123488a65956f59fb840a48d7261a902f7b047ade57eaa94c3b0a3304710548"
+    },
+    {
+        "id":  "merge_priority",
+        "category":  "state",
+        "report":  "Merge overrides into defaults so conflicting keys take their override value.",
+        "hidden_sha256":  "8db48e41d01239c1e2335a0abc8471ba04e91bbcdebf1aeb039b04170b2e50fa"
+    },
+    {
+        "id":  "retry_cap",
+        "category":  "retry",
+        "report":  "Double the delay after each attempt up to the configured maximum.",
+        "hidden_sha256":  "dfa6c46e7688aca51003da25923c47cb0368189ce2d3074fcbf3a364641edfcc"
+    },
+    {
+        "id":  "retry_limit",
+        "category":  "retry",
+        "report":  "An already used attempt count equal to maximum leaves zero retries.",
+        "hidden_sha256":  "03d563f5e82e6643b3c19387d84afb1f8e8629e3b330e8a69674a984efd32882"
+    },
+    {
+        "id":  "retry_permanent",
+        "category":  "retry",
+        "report":  "Stop on the first success or permanent failure, continuing only through transient failures.",
+        "hidden_sha256":  "d8e2067b28061c3959f5f18455f727fa625b438c8e087723b4382ce9aacf96e5"
+    },
+    {
+        "id":  "retry_deadline",
+        "category":  "retry",
+        "report":  "Schedule a retry only if its delay fits within the remaining time, including an exact fit.",
+        "hidden_sha256":  "d851ff56837ab682f2ca348439c335c5c09dfafc78102fafca251936e1278e0c"
+    }
+]

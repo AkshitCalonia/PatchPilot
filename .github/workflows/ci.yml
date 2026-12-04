@@ -1,0 +1,44 @@
+name: PatchPilot
+on: [push, pull_request, workflow_dispatch]
+jobs:
+  verification:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: patchpilot
+          POSTGRES_PASSWORD: patchpilot
+          POSTGRES_DB: patchpilot
+        ports: [55432:5432]
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 2s --health-retries 20
+    env:
+      PATCHPILOT_TEST_DATABASE: postgresql://patchpilot:patchpilot@127.0.0.1:55432/patchpilot
+      PATCHPILOT_SANDBOX_IMAGE: patchpilot-sandbox:ci
+      PATCHPILOT_FAULTS: "1"
+      PATCHPILOT_DEMO: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: python -m pip install -e '.[test]'
+      - run: npm install && npm run build
+        working-directory: dashboard
+      - run: docker build -t "$PATCHPILOT_SANDBOX_IMAGE" -f Sandbox.Dockerfile .
+      - run: python -m pytest -q
+      - name: Restart and verification demo
+        run: |
+          python -m uvicorn patchpilot.api:app --host 127.0.0.1 > /tmp/patchpilot-api.log 2>&1 &
+          api=$!
+          trap 'kill "$api" || true; cat /tmp/patchpilot-api.log' EXIT
+          curl --retry 20 --retry-all-errors --retry-delay 1 --fail http://127.0.0.1:8000/health
+          python -m scripts.experiment --faults all --output benchmark-results/recovery.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: recovery-results
+          path: benchmark-results/

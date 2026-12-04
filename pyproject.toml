@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=70"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "patchpilot"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi==0.116.1",
+  "uvicorn==0.35.0",
+  "pydantic==2.11.7",
+  "langgraph==0.6.7",
+  "langgraph-checkpoint-postgres==2.0.23",
+  "psycopg[binary,pool]==3.2.9",
+  "httpx==0.28.1",
+  "opentelemetry-sdk==1.36.0",
+  "opentelemetry-exporter-otlp-proto-http==1.36.0",
+]
+
+[project.optional-dependencies]
+test = ["pytest==8.4.1", "pytest-asyncio==1.1.0"]
+
+[tool.setuptools.packages.find]
+include = ["patchpilot*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+markers = ["integration: requires PostgreSQL", "sandbox: requires Docker"]
