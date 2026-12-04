@@ -1,112 +1,230 @@
-# PatchPilot
+<p align="center">
+  <img src="docs/assets/hero.png" alt="PatchPilot. A proposed fix is only the beginning. Investigate in parallel, verify independently, review the diff." width="1200" />
+</p>
 
-PatchPilot is a local tool for investigating bugs in small Python repositories. Give it a repository, a bug report, and an optional failing command. It proposes a diagnosis and reviewable diff, runs baseline and candidate checks, and records the investigation, retries, and verification in a reconnectable timeline. The original repository stays untouched.
+<p align="center">
+  <a href="https://github.com/AkshitCalonia/PatchPilot/actions/workflows/ci.yml"><img src="https://github.com/AkshitCalonia/PatchPilot/actions/workflows/ci.yml/badge.svg" alt="Live GitHub Actions workflow status" /></a>
+  <img src="https://img.shields.io/badge/Python-3.11%2B-5ee7ee?style=flat-square&amp;labelColor=172239" alt="Python 3.11+" />
+  <img src="https://img.shields.io/badge/Orchestration-LangGraph-b3a0ff?style=flat-square&amp;labelColor=172239" alt="Orchestration: LangGraph" />
+  <img src="https://img.shields.io/badge/Persistence-PostgreSQL-69e4b5?style=flat-square&amp;labelColor=172239" alt="Persistence: PostgreSQL" />
+  <img src="https://img.shields.io/badge/Stage-Experimental-f5cb83?style=flat-square&amp;labelColor=172239" alt="Stage: experimental" />
+</p>
 
-## Architecture
+<p align="center">
+  <strong>From a bug report to a reviewable patch, with the evidence attached.</strong><br />
+  A local multi-agent investigation tool for small Python repositories.
+</p>
 
-FastAPI snapshots the repository and queues a run. A LangGraph worker plans the investigation, runs reproduction, code, and test investigators as parallel branches, then aggregates their findings. The author proposes bounded source edits. The verifier materializes the candidate in a disposable worktree and runs checks in Docker. PostgreSQL holds checkpoints, task attempts, content-addressed artifacts, and ordered events. The React and TypeScript dashboard follows the event stream and displays checks and diffs.
+<p align="center">
+  <a href="#inside-a-run">Inside a run</a> ·
+  <a href="#try-it-locally">Try it locally</a> ·
+  <a href="#built-to-be-interrupted">Failure recovery</a> ·
+  <a href="#measure-the-system-not-the-pitch">Benchmarks</a> ·
+  <a href="VERIFICATION.md">Verification log</a>
+</p>
 
-## Verification status
+---
 
-The offline Python unit suite passes and all 20 fixture hashes match. Dashboard TSX syntax was transpiled separately. The pinned pytest suite, PostgreSQL integration tests, full frontend build, Docker verification, provider smoke, and forced-restart demo remain unverified in the preparation environment. See [commands, observed outcomes, and Windows PowerShell instructions](VERIFICATION.md). There are no measured real-model benchmark results. See [benchmark methodology and the required USD cost cap](BENCHMARK.md).
+## The interesting part happens after the patch
 
-## Start and demonstrate
+A patch can look right and still miss the bug. A worker can crash after writing an artifact. Three agents can agree on an explanation that the tests reject.
 
-Use Linux, macOS with Docker Desktop, or WSL2 with Docker integration. Install Python 3.11 or 3.12, Docker with Compose, and Node 22. Registry access is needed to bootstrap the dependencies and retrieve images. On Windows, start from the [PowerShell and WSL2 instructions](VERIFICATION.md#windows-powershell). The following is the target sequence for a supported environment. Run it from the project root.
+PatchPilot makes those cases part of the workflow. Reproduction, code, and test investigators gather evidence in parallel. A patch author proposes bounded edits. Deterministic checks decide whether the candidate holds up, while a dashboard exposes attempts, diffs, and verification results.
 
-~~~
-python -m venv .venv
+**The original repository stays untouched. You review the proposed diff.**
+
+| Investigate | Verify | Recover |
+| :--- | :--- | :--- |
+| Three specialist branches with structured findings | Baseline and candidate checks in disposable Docker containers | PostgreSQL checkpoints and persisted task results |
+| Evidence aggregation preserves disagreement | Independent fixture contracts stay outside model context | Idempotent submissions and content-addressed artifacts |
+| Bounded source context and model budgets | Failing checks override advisory judge approval | Ordered events support reconnecting clients |
+
+> [!NOTE]
+> **Implementation is ahead of validation.** The repository records 12 passing offline unit tests and hash checks for 20 fixture suites. Full dependency-backed tests, the frontend production build, Docker/PostgreSQL integration, restart demos, and real-provider evaluation remain unverified in the recorded preparation environment. The live CI badge above reports workflow status separately. No measured repair rate, speedup, or recovery rate is claimed. [Read the evidence →](VERIFICATION.md)
+
+## Inside a run
+
+<img src="docs/assets/workflow.gif" alt="Animated architecture illustration: planning fans out to three investigators, findings merge into baseline checks and patch authoring, then Docker verification and judging feed a bounded repair loop. PostgreSQL persists execution state." width="1200" />
+
+*Architecture illustration, not a recording of an executed run. [View the static diagram](docs/assets/workflow-static.png).*
+
+The parallel mode is implemented in [`patchpilot/pipeline.py`](patchpilot/pipeline.py):
+
+```mermaid
+flowchart TD
+    I["Intake + snapshot validation"] --> P["Plan"]
+    P --> R["Reproduction"]
+    P --> C["Code trace"]
+    P --> T["Test coverage"]
+    R --> E["Merge evidence"]
+    C --> E
+    T --> E
+    E --> B["Baseline checks"]
+    B --> A["Propose edits"]
+    A --> V["Docker verification"]
+    V --> J["Judge + deterministic verdict"]
+    J -->|"Bounded repair"| A
+    J --> O["Pass / fail / inconclusive"]
+```
+
+<details>
+<summary><strong>What each stage contributes</strong></summary>
+
+| Stage | Responsibility | Source |
+| --- | --- | --- |
+| Intake | Validate the snapshot checksum and configured checks | [Pipeline](patchpilot/pipeline.py) |
+| Planner | Separate reproduction, code tracing, and test analysis | [Agent adapter](patchpilot/agents.py) |
+| Investigators | Return structured reproduction, code, and coverage findings | [Schemas](patchpilot/models.py) |
+| Evidence + baseline | Combine findings and establish pre-patch behavior | [Pipeline](patchpilot/pipeline.py) |
+| Author | Propose exact-match source edits without changing protected files | [Repository policy](patchpilot/repository.py) |
+| Verifier | Run candidate checks and independent fixture contracts | [Sandbox](patchpilot/sandbox.py) |
+| Judge + verdict | Apply deterministic precedence; allow two repair iterations after the initial candidate | [Verdict logic](patchpilot/verification.py) |
+
+</details>
+
+## Try it locally
+
+**Prerequisites:** Python 3.11 or 3.12, Node 22, Docker with Compose, and registry access. Use Linux, macOS with Docker Desktop, or WSL2 with Docker integration. These are the documented setup commands; end-to-end execution is still pending in the recorded verification log.
+
+**1 · Prepare the backend and start the API**
+
+```bash
+git clone https://github.com/AkshitCalonia/PatchPilot.git
+cd PatchPilot
+python3 -m venv .venv
 source .venv/bin/activate
 python -m pip install -e '.[test]'
 docker compose up -d --wait
 docker build -f Sandbox.Dockerfile -t patchpilot-sandbox:local .
 export PATCHPILOT_SANDBOX_IMAGE=patchpilot-sandbox:local
-export PATCHPILOT_FAULTS=1
-export PATCHPILOT_DEMO=1
+export PATCHPILOT_FAULTS=1 PATCHPILOT_DEMO=1
 python -m uvicorn patchpilot.api:app --host 127.0.0.1
-~~~
+```
 
-In another terminal, activate the environment, export the same variables, and run the demonstration against the idle API. The harness starts and supervises its own worker.
+**2 · Run the scripted recovery demonstration in a second terminal**
 
-~~~
-python -m scripts.experiment --faults after_checkpoint after_artifact visible_only --output benchmark-results/demo.json
-~~~
+```bash
+source .venv/bin/activate
+export PATCHPILOT_SANDBOX_IMAGE=patchpilot-sandbox:local
+export PATCHPILOT_FAULTS=1 PATCHPILOT_DEMO=1
+unset PATCHPILOT_MODEL PATCHPILOT_MODEL_KEY
+python -m scripts.experiment \
+  --faults after_checkpoint after_artifact visible_only \
+  --output benchmark-results/demo.json
+```
 
-The demonstration targets a one-based pagination bug. It uses scripted agent responses and real PostgreSQL, Docker, and verifier code. The harness checks three scenarios. A worker exits after the plan checkpoint, a worker exits after storing its diff, and an incomplete patch passes the visible test while failing the independent second-page test. In each scenario the harness requires a verified pass at the end. The [resume evidence](RESUME_EVIDENCE.md) distinguishes the implemented demonstration from its execution status.
+The harness supervises its own worker; leave other workers stopped. This demo uses **scripted agent responses with real PostgreSQL, Docker, and verification code**. It is designed to exercise recovery and hidden-test rejection, not measure model intelligence.
 
-Start the dashboard in a third terminal.
+**3 · Open the dashboard in a third terminal**
 
-~~~
+```bash
 cd dashboard
 npm install
 npm run dev
-~~~
+```
 
-Open http://127.0.0.1:5173. The demonstration prints run IDs and the dashboard lists those runs. For standalone submissions, keep a worker running with `python -m patchpilot.worker`. To try the scripted provider, submit repository `page_start`, describe the pagination bug, and select the fixture’s independent tests.
+Open **http://127.0.0.1:5173**, then select a run ID printed by the harness. Review its attempts, check results, and diff.
 
-## Repository and model configuration
+**Next:** [Windows setup](VERIFICATION.md#windows-powershell) · [One real-provider run](VERIFICATION.md#one-real-provider-run) · [Full configuration and API guide](USER_GUIDE.md) · [Dependency lockfile instructions](VERIFICATION.md#resolve-dependencies-and-retain-the-lockfiles)
 
-`PATCHPILOT_REPOS` defaults to `fixtures/repos`. Set it to the parent folder of the repositories you intend to inspect. Snapshots use working files, including accepted untracked files. Limits are 300 UTF-8 text files, 128 KB per file, and 2 MB total. Build additional Python dependencies into the sandbox image when needed. Direct caches and build output to `/tmp`.
+## Built to be interrupted
 
-The default verifier runs pytest, mypy, and Ruff. Use this repository-local `.patchpilot.json` shape to configure checks and protect additional files.
+Recovery is a designed behavior with integration checks provided. Execution of the full fault suite remains pending in the recorded verification log.
 
-~~~json
-{
-  "tests": ["python", "-m", "pytest", "-q", "tests"],
-  "types": ["python", "-m", "mypy", "--cache-dir=/tmp/mypy", "src"],
-  "lint": ["python", "-m", "ruff", "check", "--no-cache", "src"],
-  "protected": ["scripts/quality_gate.py"]
-}
-~~~
-
-An optional reproduction is a JSON argv array beginning with `python` or `pytest`. Choose a command that exits nonzero when the bug is present. Results before and after the patch appear alongside the configured checks.
-
-Set `PATCHPILOT_MODEL`, `PATCHPILOT_MODEL_KEY`, and `PATCHPILOT_MODEL_URL` for an OpenAI-compatible Chat Completions provider with JSON mode, completion token limits, and usage reporting. A configured model replaces the scripted pagination responder. Use the local hidden prompt in the [provider smoke instructions](VERIFICATION.md#one-real-provider-run) so the key stays in the worker's environment. [Environment variable reference](.env.example)
-
-Agents send bounded source excerpts to the provider, so use a repository you are authorized to send. `PATCHPILOT_DATABASE` overrides the local Compose connection string. `OTEL_EXPORTER_OTLP_ENDPOINT` or `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` enables OpenTelemetry task spans.
-
-## API
-
-| Route | Behavior |
+| Injected failure | Intended behavior |
 | --- | --- |
-| POST /runs | Snapshot and enqueue. Require Idempotency-Key. Reuse of the same key and input returns the same ID. Changed input with a used key returns 409. |
-| GET /runs | List recent runs. |
-| GET /runs/{id} | Read status, task attempts, checkpoint ID, artifact hashes, and final result. |
-| POST /runs/{id}/cancel | Cancel queued or paused work, or interrupt an active run. |
-| POST /runs/{id}/resume | Requeue a paused run or acknowledge a run already eligible to resume. |
-| GET /runs/{id}/events | Replay and follow SSE. Supports Last-Event-ID and the after query parameter. |
-| GET /runs/{id}/artifacts/{name} | Read an immutable artifact. Its ETag contains its SHA-256. |
+| Investigator timeout | Record the deadline failure and retry the task |
+| Provider rate limit | Retry a simulated HTTP 429 with backoff and jitter |
+| Invalid model output | Reject malformed structured output before retrying |
+| Hanging test | Terminate the sandbox subprocess and record the timeout |
+| Exit after checkpoint | Resume the same run from persisted graph state |
+| Exit after artifact write | Preserve the named diff and its content hash |
+| Visible tests pass, independent tests fail | Reject the incomplete candidate and attempt repair |
+| Conflicting diagnoses | Preserve the disagreement in collected evidence |
+| Budget exhausted | Finish explicitly as inconclusive |
 
-Mutating routes require `X-PatchPilot-Action: 1`. Interactive API documentation is available at http://127.0.0.1:8000/docs.
+<details>
+<summary><strong>The persistence contract: what survives, what can replay</strong></summary>
 
-~~~bash
-curl -sS -X POST http://127.0.0.1:8000/runs \
-  -H 'Content-Type: application/json' -H 'X-PatchPilot-Action: 1' \
-  -H 'Idempotency-Key: page-start-example' \
-  -d '{"repository":"page_start","fixture":"page_start","report":"Page one skips the first two records"}'
-~~~
+PostgreSQL holds run records, task attempts, graph checkpoints, pending writes, sequenced events, and content-addressed artifacts. Advisory locks serialize work for a run. Persisted completed tasks can be reused without a new attempt.
 
-## Verification and recovery
+**This is not an exactly-once execution claim.** In-flight work can replay, including provider requests whose responses were lost. Unreconciled token reservations remain charged against the run allowance. The wall-clock deadline includes downtime.
 
-The author returns exact-match edits. A verifier materializes the candidate in a separate worktree and executes it in fresh containers. Tests, check configuration, and protected files are immutable. The verifier records baseline test identifiers, flags new failures, and rejects candidates that stop running baseline pytest cases. Existing failures stay visible and prevent a pass until resolved. Unavailable results can yield inconclusive.
+The event stream supports `Last-Event-ID` and an `after` parameter so a reconnecting dashboard can replay missing events. Artifact responses carry SHA-256-based ETags.
 
-Independent tests live outside the submitted repositories, are hashed in the fixture manifest, and are rehashed before execution. Their files, identifiers, and raw output stay outside the model context and API artifacts. A benchmark pass requires an observed failure of the independent contract before the change and a pass after it. For a general repository, the equivalent evidence comes from a failing repository test or the submitted reproduction. Judge approval is advisory. Failing checks reject a candidate, and the workflow allows two repair iterations after the initial candidate.
+[Worker implementation](patchpilot/worker.py) · [Persistence implementation](patchpilot/store.py) · [API implementation](patchpilot/api.py)
 
-PostgreSQL persists the run, application task results, LangGraph checkpoints and pending writes, event sequences, and content-addressed artifacts. The worker resumes the latest checkpoint with the stable thread ID and a null input. Historical replay has separate semantics and is exercised in the integration suite. Advisory locks serialize work for a run. Task results and named artifacts are idempotent. In-flight work can replay, including provider requests whose responses were lost. Unreconciled token reservations stay charged against the run allowance.
+</details>
 
-The worker enforces task deadlines, a wall-clock limit including downtime, token and repair limits, and worker and container concurrency caps. Transient failures are retried with exponential backoff and jitter. Graceful shutdown leaves interrupted runs eligible for recovery. Events are append-only and sequenced per run, including when a client disconnects and reconnects.
+## Verification has the final word
 
-## Isolation scope
+- **Protected tests:** edits cannot modify tests, check configuration, or protected files.
+- **Baseline comparison:** new failing test identifiers and disappearing baseline cases reject the candidate.
+- **Independent contracts:** 20 fixture suites are stored separately, hashed, and rechecked before execution. Their raw output and identifiers stay outside model context and API artifacts.
+- **Observed bug evidence:** a benchmark pass requires the independent contract to fail before the change and pass afterward.
+- **Advisory judge:** model approval cannot override failed checks. Missing evidence can produce an inconclusive outcome.
 
-PatchPilot is a loopback-only tool for trusted local repositories. Basic Docker is insufficient as a security boundary for a public service accepting hostile code. The worker controls Docker. Agents receive structured context and return structured findings or edits, with no host shell or Docker socket. Checks run as a non-root UID with networking disabled, a read-only root filesystem and source mount, and bounded temporary space, CPU, memory, PIDs, and execution time. The worker keeps provider and database credentials out of the containers. The host operator retains access to the independent tests. Candidate code executes alongside those tests inside the isolated verifier environment.
+<details>
+<summary><strong>Sandbox boundaries and scope</strong></summary>
 
-## Validate
+PatchPilot is a **loopback-only tool for trusted local repositories**, not a public service for hostile code.
 
-See [benchmark methodology](BENCHMARK.md). Run the test suite against the Compose database and the configured sandbox image.
+Checks run as a non-root UID with networking disabled, a read-only root filesystem and source mount, dropped capabilities, and limits on CPU, memory, PIDs, temporary space, and execution time. Credentials stay outside the containers. Agents receive structured context and return findings or edits; they do not receive a host shell or Docker socket.
 
-~~~bash
-export PATCHPILOT_TEST_DATABASE=postgresql://patchpilot:patchpilot@127.0.0.1:55432/patchpilot
-python -m pytest -q
-~~~
+The worker controls Docker. Basic containers alone are insufficient as a hostile-code security boundary. The host operator can access independent tests, and candidate code executes alongside those tests inside the verifier environment.
 
-The GitHub Actions workflow is configured to build the dashboard and sandbox, run the tests, and exercise all nine scripted failure scenarios. Workflow execution remains unverified. The project pins direct dependencies. Registry access is required to generate and validate [the transitive lockfiles](VERIFICATION.md#resolve-dependencies-and-retain-the-lockfiles) before publication.
+[Inspect the sandbox configuration](patchpilot/sandbox.py)
+
+</details>
+
+## Measure the system, not the pitch
+
+**Does parallel investigation actually improve the result?** The benchmark harness compares three modes under the same model, tools, check suites, token allowance, and repair limits:
+
+| Mode | Investigation strategy |
+| --- | --- |
+| Single agent | One author context receives source, symbols, tests, and executed baseline evidence |
+| Sequential specialists | Planner and specialist investigators execute sequentially |
+| Parallel specialists | The same investigator nodes execute concurrently |
+
+The fixture set spans parsing, boundaries, pagination, state handling, and retries. Three trials across 20 fixtures and three modes produce **180 planned runs**. Submission order is randomized within each trial. Paired comparisons use 2,000 bootstrap resamples clustered by fixture.
+
+**Results are pending.** Synthetic aggregation and budget-guard tests are not real-model benchmark evidence. A paid batch requires explicit token prices and a USD cost cap before submission.
+
+[Benchmark methodology and commands →](BENCHMARK.md)
+
+<details>
+<summary><strong>Metrics and interpretation</strong></summary>
+
+- Verified repair rate and regression rates.
+- Submission-to-final-event wall time and provider-token cost.
+- Advisory approvals rejected by deterministic checks.
+- Repeated task attempts across checkpoint resume.
+- Fault scenarios reaching their expected outcomes, including an inconclusive budget stop.
+
+A paired interval containing zero is reported as inconclusive for the parallelism comparison. Cost and regression estimates belong alongside latency and repair results. Conclusions are limited to the small Python fixtures and chosen provider configuration.
+
+</details>
+
+## Read the implementation
+
+| Component | Where to look |
+| --- | --- |
+| FastAPI endpoints, idempotent submissions, SSE | [`patchpilot/api.py`](patchpilot/api.py) |
+| LangGraph branching, retries, bounded repair | [`patchpilot/pipeline.py`](patchpilot/pipeline.py) |
+| Checkpoint resume and worker lifecycle | [`patchpilot/worker.py`](patchpilot/worker.py) |
+| PostgreSQL task records, events, artifacts | [`patchpilot/store.py`](patchpilot/store.py) |
+| Docker execution and deterministic verdicts | [`patchpilot/sandbox.py`](patchpilot/sandbox.py), [`patchpilot/verification.py`](patchpilot/verification.py) |
+| React + TypeScript dashboard | [`dashboard/src/main.tsx`](dashboard/src/main.tsx) |
+| Fixtures and cost-capped experiments | [`fixtures/manifest.json`](fixtures/manifest.json), [`scripts/experiment.py`](scripts/experiment.py) |
+| GitHub Actions configuration | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) |
+
+---
+
+<p align="center">
+  <strong>Inspect the evidence. Review the patch. Keep the decision yours.</strong><br />
+  <a href="USER_GUIDE.md">User guide</a> ·
+  <a href="VERIFICATION.md">Verification log</a> ·
+  <a href="BENCHMARK.md">Benchmark design</a> ·
+  <a href="RESUME_EVIDENCE.md">Claim-to-evidence map</a>
+</p>
